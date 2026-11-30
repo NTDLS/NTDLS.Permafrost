@@ -185,7 +185,20 @@ namespace NTDLS.Permafrost
         /// <param name="mode">Whether to use AutoReset mode or Continuous mode. In AutoReset mode the order of encryption and decryption do not matter, but in Continuous mode, the encryption is expected to be continuous and each call to Cipher() depends on the call before it.</param>
         public void Initialize(byte[] seed, int keyScheduleCount, byte[] key, PermafrostMode mode)
         {
-            PopulateKeySchedule(seed, keyScheduleCount);
+            ArgumentNullException.ThrowIfNull(seed);
+            ArgumentNullException.ThrowIfNull(key);
+
+            if (key.Length == 0)
+            {
+                throw new ArgumentException("The key must contain at least one byte.", nameof(key));
+            }
+            if (seed.Length == 0)
+            {
+                throw new ArgumentException("The seed must contain at least one byte.", nameof(seed));
+            }
+
+            //PopulateKeySchedule mutates the seed, so work on a copy to leave the caller's array untouched.
+            PopulateKeySchedule(seed.Copy(), keyScheduleCount);
 
             _suppliedKeyIndex = (key.Length - 1);
             _suppliedKeySize = key.Length;
@@ -331,7 +344,8 @@ namespace NTDLS.Permafrost
                 throw new InvalidOperationException("Permafrost mode has not been defined.");
             }
 
-            for (uint index = (uint)startIndex; index < sourceLength; index++)
+            int endIndex = startIndex + sourceLength;
+            for (int index = startIndex; index < endIndex; index++)
             {
                 target[index] = (byte)(source[index] ^ GetNextKeyByte());
             }
