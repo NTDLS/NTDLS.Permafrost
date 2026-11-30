@@ -319,7 +319,20 @@ namespace NTDLS.Permafrost
         /// <param name="sourceLength">The length of the source buffer for cipher operations.</param>
         /// <param name="target">The reversed encrypted or decrypted bytes.</param>
         public void Cipher(byte[] source, int startIndex, int sourceLength, byte[] target)
+            => Cipher(source.AsSpan(startIndex, sourceLength), target.AsSpan(startIndex, sourceLength));
+
+        /// <summary>
+        /// Encrypts or decrypts the source bytes into target. Source and target may be the same memory (in-place).
+        /// </summary>
+        /// <param name="source">The bytes to encrypt or decrypt.</param>
+        /// <param name="target">Receives the encrypted or decrypted bytes; must be at least as long as source.</param>
+        public void Cipher(ReadOnlySpan<byte> source, Span<byte> target)
         {
+            if (target.Length < source.Length)
+            {
+                throw new ArgumentException("The target must be at least as long as the source.", nameof(target));
+            }
+
             if (_disposed)
             {
                 throw new ObjectDisposedException(nameof(Permafrost));
@@ -344,8 +357,7 @@ namespace NTDLS.Permafrost
                 throw new InvalidOperationException("Permafrost mode has not been defined.");
             }
 
-            int endIndex = startIndex + sourceLength;
-            for (int index = startIndex; index < endIndex; index++)
+            for (int index = 0; index < source.Length; index++)
             {
                 target[index] = (byte)(source[index] ^ GetNextKeyByte());
             }

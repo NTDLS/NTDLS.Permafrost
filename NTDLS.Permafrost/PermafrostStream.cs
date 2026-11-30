@@ -88,9 +88,25 @@ namespace NTDLS.Permafrost
             => _innerStream?.Flush();
 
         /// <summary>
+        /// Size of the scratch buffer used when writing. It only ever holds ciphertext.
+        /// </summary>
+        private const int WriteBufferSize = 80 * 1024;
+
+        /// <summary>
         /// Reads from the stream and encrypts/decrypts the bytes.
         /// </summary>
         public override int Read(byte[] buffer, int offset, int count)
+            => Read(buffer.AsSpan(offset, count));
+
+        /// <summary>
+        /// Reads from the stream and encrypts/decrypts the bytes in place in the caller's buffer,
+        /// so no intermediate copy of the decrypted data is ever made.
+        /// </summary>
+        /// <remarks>
+        /// Overridden so the base <see cref="Stream"/> implementation (which copies through a shared,
+        /// uncleared ArrayPool buffer) is never used.
+        /// </remarks>
+        public override int Read(Span<byte> buffer)
         {
             if (_disposed)
             {
@@ -101,10 +117,8 @@ namespace NTDLS.Permafrost
                 throw new InvalidOperationException("Stream is not readable.");
             }
 
-            byte[] temp = new byte[count];
-            int bytesRead = _innerStream.Read(temp, 0, count);
-            _permafrost.CipherInPlace(temp, bytesRead);
-            Array.Copy(temp, 0, buffer, offset, bytesRead);
+            int bytesRead = _innerStream.Read(buffer);
+            _permafrost.Cipher(buffer[..bytesRead], buffer[..bytesRead]);
             return bytesRead;
         }
 
@@ -112,6 +126,17 @@ namespace NTDLS.Permafrost
         /// Encrypts or decrypts the bytes and writes to the stream.
         /// </summary>
         public override void Write(byte[] buffer, int offset, int count)
+            => Write(buffer.AsSpan(offset, count));
+
+        /// <summary>
+        /// Encrypts or decrypts the bytes and writes to the stream. The caller's data is ciphered directly into
+        /// a scratch buffer, so the scratch buffer only ever contains output (never a copy of the input).
+        /// </summary>
+        /// <remarks>
+        /// Overridden so the base <see cref="Stream"/> implementation (which copies through a shared,
+        /// uncleared ArrayPool buffer) is never used.
+        /// </remarks>
+        public override void Write(ReadOnlySpan<byte> buffer)
         {
             if (_disposed)
             {
@@ -122,10 +147,15 @@ namespace NTDLS.Permafrost
                 throw new InvalidOperationException("Stream is not writable.");
             }
 
-            byte[] encrypted = new byte[count];
-            Array.Copy(buffer, offset, encrypted, 0, count);
-            _permafrost.CipherInPlace(encrypted, count);
-            _innerStream.Write(encrypted, 0, count);
+            byte[] output = new byte[Math.Min(buffer.Length, WriteBufferSize)];
+
+            while (!buffer.IsEmpty)
+            {
+                int length = Math.Min(buffer.Length, output.Length);
+                _permafrost.Cipher(buffer[..length], output);
+                _innerStream.Write(output, 0, length);
+                buffer = buffer[length..];
+            }
         }
 
         /// <summary>
