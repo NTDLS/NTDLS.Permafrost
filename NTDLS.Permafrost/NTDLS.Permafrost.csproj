@@ -13,7 +13,7 @@
     <PackageReleaseNotes>
         Simplify constructor API across PermafrostCipher and Stream
 	</PackageReleaseNotes>
-    <Version>2.2.1</Version>
+    <Version>2.2.2</Version>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>cryptography;secure;symmetric;stream;encryption;</PackageTags>
     <IncludeSymbols>True</IncludeSymbols>
